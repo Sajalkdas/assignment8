@@ -1,65 +1,56 @@
-# Docs for the Azure Web Apps Deploy action: https://github.com/Azure/webapps-deploy
-# More GitHub Actions for Azure: https://github.com/Azure/actions
+using sqlapp.Models;
+using System.Data.SqlClient;
 
-name: Build and deploy ASP.Net Core app to Azure Web App - newwebapp
+namespace sqlapp.Services
+{
 
-on:
-  push:
-    branches:
-      - main
-  workflow_dispatch:
+    // This service will interact with our Product data in the SQL database
+    public class CourseService
+    {
+        private static string db_source = "sqlserver0325.database.windows.net";
+        private static string db_user = "sajalsql";
+        private static string db_password = "Kantisql2026";
+        private static string db_database = "sqldb";
 
-jobs:
-  build:
-    runs-on: windows-latest
-    permissions:
-      contents: read #This is required for actions/checkout
+        private SqlConnection GetConnection()
+        {
+            
+            var _builder = new SqlConnectionStringBuilder();
+            _builder.DataSource = db_source;
+            _builder.UserID = db_user;
+            _builder.Password = db_password;
+            _builder.InitialCatalog = db_database;
+            return new SqlConnection(_builder.ConnectionString);
+        }
+        public List<Course> GetCourses()
+        {
+            List<Course> _course_lst = new List<Course>();
+            string _statement = "SELECT CourseID,ExamImage,CourseName,rating from Course";
+            SqlConnection _connection = GetConnection();
+            
+            _connection.Open();
+            
+            SqlCommand _sqlcommand = new SqlCommand(_statement, _connection);
+            
+            using (SqlDataReader _reader = _sqlcommand.ExecuteReader())
+            {
+                while (_reader.Read())
+                {
+                    Course _course = new Course()
+                    {
+                        CourseID = _reader.GetInt32(0),
+                        ExamImage = _reader.GetString(1),
+                        CourseName = _reader.GetString(2),
+                        Rating = _reader.GetDecimal(3)
+                    };
 
-    steps:
-      - uses: actions/checkout@v4
+                    _course_lst.Add(_course);
+                }
+            }
+            _connection.Close();
+            return _course_lst;
+        }
 
-      - name: Set up .NET Core
-        uses: actions/setup-dotnet@v4
-        with:
-          dotnet-version: '8.x'
+    }
+}
 
-      - name: Build with dotnet
-        run: dotnet build --configuration Release
-
-      - name: dotnet publish
-        run: dotnet publish -c Release -o "${{env.DOTNET_ROOT}}/myapp"
-
-      - name: Upload artifact for deployment job
-        uses: actions/upload-artifact@v4
-        with:
-          name: .net-app
-          path: ${{env.DOTNET_ROOT}}/myapp
-
-  deploy:
-    runs-on: windows-latest
-    needs: build
-    permissions:
-      id-token: write #This is required for requesting the JWT
-      contents: read #This is required for actions/checkout
-
-    steps:
-      - name: Download artifact from build job
-        uses: actions/download-artifact@v4
-        with:
-          name: .net-app
-      
-      - name: Login to Azure
-        uses: azure/login@v2
-        with:
-          client-id: ${{ secrets.AZUREAPPSERVICE_CLIENTID_400EFCB5E6934E18A023913D4590B839 }}
-          tenant-id: ${{ secrets.AZUREAPPSERVICE_TENANTID_A99409E692E748E58AE2772ACB7345CD }}
-          subscription-id: ${{ secrets.AZUREAPPSERVICE_SUBSCRIPTIONID_B3AC2C39D9A248AE8D1D44617F6CA2A0 }}
-
-      - name: Deploy to Azure Web App
-        id: deploy-to-webapp
-        uses: azure/webapps-deploy@v3
-        with:
-          app-name: 'newwebapp'
-          slot-name: 'Production'
-          package: .
-          
